@@ -36,7 +36,7 @@
 </head>
 <body>
     <h1>Privacy Policy</h1>
-    <p class="updated">Effective date: August 14, 2026</p>
+    <p class="updated">Effective date: September 20, 2026</p>
 
     <div class="summary">
         DeckSync does not collect, transmit, or store any personal data. Your slides never leave your device except over a local network connection that you initiate. The only internet traffic is your App Store subscription purchase, handled entirely by Apple &mdash; and a diagnostic log, if you ever choose to email one to support yourself.
@@ -49,11 +49,19 @@
     <p><strong>None.</strong> DeckSync has no backend servers, no analytics, no crash reporting SDKs, and no third-party libraries. We do not collect, process, or store any personal information.</p>
 
     <h2>3. How the app works</h2>
-    <p>DeckSync uses Apple's Multipeer Connectivity framework to connect nearby devices. Depending on conditions, data may travel over Bluetooth LE, Apple's peer-to-peer Wi-Fi radio, or the local Wi-Fi network your devices are connected to. All three paths stay on your local network. None reach the internet or any DeckSync server. All traffic is encrypted by Apple's DTLS transport and requires explicit user action to initiate.</p>
+    <p>DeckSync connects nearby devices directly, using Apple's Network framework. Devices find each other with Bonjour and connect over the Wi-Fi network they share, or device to device over Apple's peer-to-peer Wi-Fi when there is no network. Every path stays on your local network. None reach the internet or any DeckSync server, and every connection starts with an explicit action by the person holding the device.</p>
+    <p>Each session is protected in one of two ways, and the presenter chooses which when starting it:</p>
+    <ul>
+        <li><strong>With a PIN,</strong> everything sent in the session (slides, page changes, and the pointer) is encrypted with a key derived from the PIN. Devices that do not know the PIN cannot read it. The PIN itself is never sent over the network; a joining device proves it knows the PIN without transmitting it.</li>
+        <li><strong>Without a PIN,</strong> the session has no protection of its own. Anyone with DeckSync on the same network can join it and read the deck. The app says so when you start a session without a PIN.</li>
+    </ul>
+    <p>The connection is also wrapped in Apple's TLS transport security, which shields it from casual observation but does not by itself verify which device is on the other end. A PIN does.</p>
     <ul>
         <li><strong>PDF files</strong> are stored on your device. When you present, the app may transmit a copy to connected viewer devices over your local network so they can follow along.</li>
         <li><strong>Presentation sessions</strong> operate entirely over your local network. No presentation content passes through the internet or any DeckSync server.</li>
-        <li><strong>Session PINs</strong> are stored locally on your device and are never transmitted to any DeckSync server. During session join, the PIN you enter is sent to the presenting device over your local network for verification.</li>
+        <li><strong>Session PINs</strong> are stored locally on your device and are never transmitted, to any DeckSync server or to other devices.</li>
+        <li><strong>Names other devices can see:</strong> your device's DeckSync name (by default "DeckSync" followed by four characters, editable in Settings) and, when you present, the session name, which defaults to the file's name, are broadcast to nearby devices so they can find your session. Choose them with that in mind.</li>
+        <li><strong>Compatibility beacon:</strong> for six months after the 1.2 release, DeckSync also runs a small beacon over Apple's Multipeer Connectivity, including Bluetooth, so devices still on DeckSync 1.1 can be told that an update is needed. The beacon carries your DeckSync name and no presentation data.</li>
     </ul>
 
     <h2>4. Diagnostic logs you choose to send</h2>
