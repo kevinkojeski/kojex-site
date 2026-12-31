@@ -1,3 +1,15 @@
+// Why someone cancelled DeckSync. The keys are the only accepted reasons, and
+// only the text written here reaches a subject line.
+const CANCEL_REASONS = new Map([
+  ['cost', 'It costs too much'],
+  ['notneeded', "I don't need it right now"],
+  ['problem', "Something didn't work well"],
+  ['other', 'Something else'],
+]);
+
+// Typed text that ends up in a mail header must stay on one line.
+const oneLine = (text) => text.replace(/[\r\n\v\f\u0085\u2028\u2029]+/g, ' ');
+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') {
@@ -21,9 +33,21 @@ export default {
       return Response.json({ ok: false, error: 'Invalid request body' }, { status: 400 });
     }
 
-    const { name, email, message, app } = body;
+    let { name, email, message } = body;
+    const { app, topic, reason } = body;
 
-    if (!name || !email || !message) {
+    // Undefined unless this is a DeckSync cancellation with a known reason.
+    // Anything else is an ordinary request with all fields required.
+    const cancelReason =
+      topic === 'cancel' && (app === undefined || app === 'decksync')
+        ? CANCEL_REASONS.get(reason)
+        : undefined;
+
+    if (cancelReason) {
+      name ??= '';
+      email ??= '';
+      message ??= '';
+    } else if (!name || !email || !message) {
       return Response.json({ ok: false, error: 'All fields are required.' }, { status: 400 });
     }
 
@@ -37,7 +61,8 @@ export default {
     const APP_LABELS = { decksync: 'DeckSync', songshot: 'SongShot' };
     const appLabel = APP_LABELS[app] ?? 'DeckSync';
 
-    if (!email.includes('@') || email.length > 254) {
+    const emailLeftOut = cancelReason && email === '';
+    if (!emailLeftOut && (!email.includes('@') || email.length > 254)) {
       return Response.json({ ok: false, error: 'Please enter a valid email address.' }, { status: 400 });
     }
 
@@ -47,6 +72,16 @@ export default {
 
     if (name.length > 200) {
       return Response.json({ ok: false, error: 'Name must be under 200 characters.' }, { status: 400 });
+    }
+
+    let subject = `${appLabel} Support: ${oneLine(name)}`;
+    let text = `From: ${name}\nEmail: ${email}\n\n${message}`;
+    if (cancelReason) {
+      subject = `DeckSync cancelled: ${cancelReason}`;
+      text = `Reason: ${cancelReason}`;
+      if (name) text += `\nFrom: ${name}`;
+      if (email) text += `\nEmail: ${email}`;
+      if (message) text += `\n\n${message}`;
     }
 
     try {
@@ -59,9 +94,10 @@ export default {
         body: JSON.stringify({
           from: `${env.FROM_NAME} <${env.FROM_EMAIL}>`,
           to: [env.SUPPORT_EMAIL],
-          reply_to: email,
-          subject: `${appLabel} Support: ${name}`,
-          text: `From: ${name}\nEmail: ${email}\n\n${message}`,
+          // Undefined is dropped from the JSON, so no email means no reply_to.
+          reply_to: email ? oneLine(email) : undefined,
+          subject,
+          text,
         }),
       });
 
