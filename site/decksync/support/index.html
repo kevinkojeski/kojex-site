@@ -74,21 +74,52 @@
         @media (prefers-color-scheme: dark) {
             .success { background: #2c2c2e; }
         }
+        fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+        legend { padding: 0; font-weight: 500; }
+        .choice {
+            margin-top: 0;
+            margin-bottom: 0;
+            padding: 0.6rem 0;
+            font-weight: 400;
+            cursor: pointer;
+        }
+        .choice input {
+            width: 1.15rem;
+            height: 1.15rem;
+            margin: 0 0.6rem 0 0;
+            vertical-align: -0.2rem;
+            accent-color: #0071e3;
+        }
+        .hint { margin: 1.5rem 0 0; font-size: 0.95rem; }
+        .hint + label { margin-top: 0.5rem; }
+        .optional { font-weight: 400; }
     </style>
 </head>
 <body>
-    <h1>DeckSync Support</h1>
-    <p class="subtitle">Have a question or running into an issue? Send us a message and we'll get back to you.</p>
-    <p class="subtitle">Looking for setup steps or a fix? Read the <a href="https://decksync.app/support/">DeckSync guide</a>.</p>
+    <h1 data-for="support">DeckSync Support</h1>
+    <p class="subtitle" data-for="support">Have a question or running into an issue? Send us a message and we'll get back to you.</p>
+    <p class="subtitle" data-for="support">Looking for setup steps or a fix? Read the <a href="https://decksync.app/support/">DeckSync guide</a>.</p>
+
+    <h1 data-for="cancel" hidden>Thank you for using DeckSync</h1>
+    <p class="subtitle" data-for="cancel" hidden>Your answer helps us improve it, and is only sent when you press Send.</p>
 
     <form id="support-form">
-        <label for="name">Name</label>
+        <fieldset id="cancel-reasons" data-for="cancel" hidden disabled>
+            <legend>What made you decide to cancel?</legend>
+            <label class="choice"><input type="radio" name="reason" value="cost" autocomplete="off">It costs too much</label>
+            <label class="choice"><input type="radio" name="reason" value="notneeded" autocomplete="off">I don't need it right now</label>
+            <label class="choice"><input type="radio" name="reason" value="problem" autocomplete="off">Something didn't work well</label>
+            <label class="choice"><input type="radio" name="reason" value="other" autocomplete="off">Something else</label>
+        </fieldset>
+
+        <p class="hint" id="reply-hint" data-for="cancel" hidden>Only if you'd like a reply:</p>
+        <label for="name">Name<span class="optional" data-for="cancel" hidden> (optional)</span></label>
         <input type="text" id="name" name="name" required autocomplete="name">
 
-        <label for="email">Email</label>
+        <label for="email">Email<span class="optional" data-for="cancel" hidden> (optional)</span></label>
         <input type="email" id="email" name="email" required autocomplete="email">
 
-        <label for="message">Message</label>
+        <label for="message"><span id="message-label">Message</span><span class="optional" data-for="cancel" hidden> (optional)</span></label>
         <textarea id="message" name="message" required></textarea>
 
         <button type="submit" id="submit-btn">Send Message</button>
@@ -96,10 +127,70 @@
     </form>
 
     <div class="success" id="success-msg" hidden>
-        <p><strong>Thank you.</strong> We'll get back to you soon.</p>
+        <p><strong>Thank you.</strong> <span id="success-text">We'll get back to you soon.</span></p>
     </div>
 
     <script>
+        // The DeckSync app opens this page with #cancel=<reason> after a
+        // cancellation. A browser never sends the fragment to a server, and
+        // the reason leaves this page only when the form is sent.
+        const MESSAGE_LABELS = {
+            cost: 'Message',
+            notneeded: 'Message',
+            problem: 'What went wrong?',
+            other: 'Would you like to tell us more?'
+        };
+        const supportForm = document.getElementById('support-form');
+        const reasons = document.getElementById('cancel-reasons');
+        const messageLabel = document.querySelector('label[for="message"]');
+        let cancelling = false;
+
+        function updateMessageLabel() {
+            document.getElementById('message-label').textContent =
+                cancelling ? MESSAGE_LABELS[supportForm.reason.value] : 'Message';
+        }
+
+        function showFormForFragment() {
+            const match = /^#cancel=(cost|notneeded|problem|other)$/.exec(location.hash);
+            if (!match && !cancelling) return;
+            cancelling = Boolean(match);
+
+            document.querySelectorAll('[data-for]').forEach((el) => {
+                el.hidden = (el.dataset.for === 'cancel') !== cancelling;
+            });
+            reasons.disabled = !cancelling;
+            if (match) supportForm.reason.value = match[1];
+            updateMessageLabel();
+
+            // When cancelling, the message comes before the contact details.
+            const next = cancelling
+                ? document.getElementById('reply-hint')
+                : document.getElementById('submit-btn');
+            next.before(messageLabel, supportForm.message);
+
+            for (const field of [supportForm.name, supportForm.email, supportForm.message]) {
+                field.required = !cancelling;
+            }
+            for (const field of [supportForm.name, supportForm.email]) {
+                if (cancelling) field.setAttribute('aria-describedby', 'reply-hint');
+                else field.removeAttribute('aria-describedby');
+            }
+            document.getElementById('submit-btn').textContent = cancelling ? 'Send' : 'Send Message';
+            document.getElementById('error-msg').hidden = true;
+
+            // A form that was already sent starts again, without the old message.
+            if (supportForm.hidden) {
+                supportForm.hidden = false;
+                supportForm.message.value = '';
+                document.getElementById('submit-btn').disabled = false;
+                document.getElementById('success-msg').hidden = true;
+            }
+        }
+
+        reasons.addEventListener('change', updateMessageLabel);
+        window.addEventListener('hashchange', showFormForFragment);
+        showFormForFragment();
+
         document.getElementById('support-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const btn = document.getElementById('submit-btn');
@@ -109,15 +200,22 @@
             btn.disabled = true;
             errorEl.hidden = true;
 
+            const fields = {
+                name: form.name.value.trim(),
+                email: form.email.value.trim(),
+                message: form.message.value.trim()
+            };
+            const wantsReply = !cancelling || fields.email !== '';
+            if (cancelling) {
+                fields.topic = 'cancel';
+                fields.reason = form.reason.value;
+            }
+
             try {
                 const res = await fetch('/api/support', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        name: form.name.value.trim(),
-                        email: form.email.value.trim(),
-                        message: form.message.value.trim()
-                    })
+                    body: JSON.stringify(fields)
                 });
 
                 const data = await res.json();
@@ -126,6 +224,9 @@
                     throw new Error(data.error || 'Something went wrong. Please try again.');
                 }
 
+                document.getElementById('success-text').textContent = wantsReply
+                    ? "We'll get back to you soon."
+                    : 'Your answer has been sent.';
                 form.hidden = true;
                 document.getElementById('success-msg').hidden = false;
             } catch (err) {
